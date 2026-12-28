@@ -3,7 +3,9 @@ Testing agentic ai in a work environment, improving workflow.
 
 # Important working notes
 https://platform.openai.com/home text api management
-NOTE: OPENAI will stop supporting current gpt models (check .env) on 04-01-2027
+NOTE: OPENAI will stop supporting current gpt models (check .env) on 04-01-2027\
+
+Hosting is found on https://railway.com/dashboard
 
 Project outline:
 # Part 1: Data Collection
