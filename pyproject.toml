@@ -13,6 +13,7 @@ dependencies = [
     "flet>=1.2.2",
     "httpx>=0.28.1",
     "icalendar>=7.3.3",
+    "msal>=1.40.0",
     "pydantic-ai>=2.84.0",
     "python-dotenv>=1.2.5",
     "python-telegram-bot>=22.8",

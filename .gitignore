@@ -218,3 +218,8 @@ __marimo__/
 .streamlit/secrets.toml
 
 .env
+
+*.pyc
+*.db
+*.sqlite3
+.outlook_token_cache.json
