@@ -26,6 +26,13 @@ from backend.database import (  # noqa: E402
     update_draft_status,
 )
 
+from backend.telegram_bot import (  # noqa: E402
+    notify_new_drafts,
+    send_telegram_message,
+    start_telegram_bot,
+    stop_telegram_bot,
+)
+
 scheduler = AsyncIOScheduler()
 
 
@@ -38,17 +45,19 @@ async def _scheduled_canvas_sync() -> None:
 
 async def _scheduled_email_sync() -> None:
     try:
-        await process_new_emails()
+        stats = await process_new_emails()
+        if stats["drafts_created"] > 0:
+            await notify_new_drafts()
     except Exception as exc:
         print(f"[scheduler] Email sync failed: {exc}")
 
 
 async def _scheduled_briefing() -> None:
     try:
-        await generate_morning_briefing()
+        briefing = await generate_morning_briefing()
+        await send_telegram_message(f"Good morning! Here is your daily briefing:\n\n{briefing}")
     except Exception as exc:
         print(f"[scheduler] Morning briefing failed: {exc}")
-
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -66,9 +75,11 @@ async def lifespan(_app: FastAPI):
         id="morning_briefing",
     )
     scheduler.start()
+    await start_telegram_bot()
     try:
         yield
     finally:
+        await stop_telegram_bot()
         scheduler.shutdown(wait=False)
 
 
