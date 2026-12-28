@@ -9,6 +9,8 @@ Deployment is found on https://railway.com/dashboard
 
 Run uv run flet pack desktop/app.py --name "Agent" for MacOS 
 
+Backend AI testing: http://127.0.0.1:8000/docs
+
 Project outline:
 # Part 1: Data Collection
 1. Grab API keys: 
