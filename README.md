@@ -5,7 +5,9 @@ Testing agentic ai in a work environment, improving workflow.
 https://platform.openai.com/home text api management
 NOTE: OPENAI will stop supporting current gpt models (check .env) on 04-01-2027\
 
-Hosting is found on https://railway.com/dashboard
+Deployment is found on https://railway.com/dashboard
+
+Run uv run flet pack desktop/app.py --name "Agent" for MacOS 
 
 Project outline:
 # Part 1: Data Collection
