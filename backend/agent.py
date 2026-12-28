@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 CONTEXT_PATH = Path(__file__).parent / "context.md"
+EXAMPLE_CONTEXT_PATH = Path(__file__).parent / "context.example.md"
 TRIAGE_MODEL = os.getenv("OPENAI_TRIAGE_MODEL", "openai:gpt-5.4-nano")
 SMART_MODEL = os.getenv("OPENAI_MODEL", "openai:gpt-5.4-mini")
 
@@ -33,6 +34,8 @@ SMART_MODEL = os.getenv("OPENAI_MODEL", "openai:gpt-5.4-mini")
 def _load_context() -> str:
     if CONTEXT_PATH.exists():
         return CONTEXT_PATH.read_text(encoding="utf-8").strip()
+    if EXAMPLE_CONTEXT_PATH.exists():
+        return EXAMPLE_CONTEXT_PATH.read_text(encoding="utf-8").strip()
     return "No custom student context provided."
 
 
