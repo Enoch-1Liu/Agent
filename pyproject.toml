@@ -1,0 +1,27 @@
+[project]
+name = "agent"
+version = "0.1.0"
+description = "Agentic AI testing"
+readme = "README.md"
+authors = [
+    { name = "Enoch Liu", email = "enochliu2024@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "apscheduler>=3.11.4",
+    "fastapi>=0.169.1",
+    "flet>=1.2.2",
+    "httpx>=0.28.1",
+    "icalendar>=7.3.3",
+    "pydantic-ai>=2.84.0",
+    "python-dotenv>=1.2.5",
+    "python-telegram-bot>=22.8",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+agent = "agent:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
