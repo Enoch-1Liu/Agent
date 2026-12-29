@@ -1,5 +1,5 @@
 # Important working notes
-**LLM API Usage:** [OpenAI API Dashboard](https://platform.openai.com/home) for text models
+**LLM API Usage:** [OpenAI API Dashboard](https://platform.openai.com/home) for text models\
 NOTE: OPENAI will stop supporting current gpt models (see below, check .env) on 04-01-2027
 These models are eligible for free tokens, a cap is put on token spend
 
