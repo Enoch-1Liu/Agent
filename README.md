@@ -15,8 +15,8 @@ Make sure Canvas `.ics` is working properly, note that this is entirely dependen
 
 Remember to update `context.md` with any new updates, then run: 
 ```powershell
-$BASE_URL = "[https://YOUR-EXACT-DOMAIN.up.railway.app](https://YOUR-EXACT-DOMAIN.up.railway.app)"
-$API_KEY = "your-long-random-secret"
+$BASE_URL = "[https://sweet-cat.up.railway.app](https://YOUR-EXACT-DOMAIN.up.railway.app)"
+$API_KEY = "backend-api-key"
 
 $text = [System.IO.File]::ReadAllText("$PWD\backend\context.md")
 $json = @{ content = $text } | ConvertTo-Json -Compress
