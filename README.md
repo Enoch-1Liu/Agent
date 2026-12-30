@@ -14,8 +14,8 @@ Backend AI testing: http://127.0.0.1:8000/docs
 Make sure Canvas `.ics` is working properly, note that this is entirely dependent on how proactive professors are in putting in grades, assignments, and tests.
 
 Remember to update `context.md` with any new updates, then run: \
-`$BASE_URL = "https://YOUR-EXACT-DOMAIN.up.railway.app"`\
-`$API_KEY = "your-long-random-secret"`\
+`$BASE_URL = "https://domain-name.up.railway.app"`\
+`$API_KEY = "backend-api-key"`
 
 $body = @{ content = (Get-Content -Raw "backend/context.md") } | ConvertTo-Json`\
 Invoke-RestMethod -Method Put -Uri "$BASE_URL/context" `\
