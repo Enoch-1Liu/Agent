@@ -26,7 +26,14 @@ curl.exe -i -X PUT "$BASE_URL/context" -H "X-API-Key: $API_KEY" -H "Content-Type
 
 Remove-Item "$PWD\payload.json"
 ```
-
+To check `context.md` is connected:
+```powershell
+curl.exe "$BASE_URL/context" -H "X-API-Key: $API_KEY"
+```
+To check output:
+```powershell
+curl.exe "$BASE_URL/briefing?refresh=true" -H "X-API-Key: $API_KEY"
+```
 # Project Overview
 This is a Personal AI Agent built entirely in Python to automate everyday workflows (particularly for a student). The main functions are: email triage, reply drafting, coursework deadline tracking, and daily briefings.
 
