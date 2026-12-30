@@ -1,4 +1,6 @@
 # Important working notes
+**Check the bottom for all upkeep notes**
+
 **LLM API Usage:** [OpenAI API Dashboard](https://platform.openai.com/home) for text models\
 NOTE: OPENAI will stop supporting current gpt models (see below, check .env) on 04-01-2027\
 These models are eligible for free tokens, a cap is put on token spend
@@ -71,6 +73,261 @@ Backend is deployed to Railway with data for the agent, timezone configuration, 
 
 ## 5. Desktop App
 `app.py` built with Flet (1.x) and async `httpx` requests to connect to the Railway API. Included briefing, deadlines (w/ time filters), drafts (Approve/Dismiss), Chat, and Settings, downloadable through `PyInstaller` on both Windows and MacOS.
+
+## Maintenance & Upkeep
+
+### 1. What Requires a Redeploy vs. What Doesn't
+
+| What you changed | How to apply it | Railway redeploy? | Rebuild desktop app? |
+| :--- | :--- | :---: | :---: |
+| `backend/context.md` (courses, professors, tone, email routing, briefing priorities) | Push via `PUT /context` | No | No |
+| `backend/*.py` (new top-level email categories, prompts, bug fixes, new features) | Commit and `git push` | Yes (auto) | Only if API contract changes |
+| `pyproject.toml` / `uv.lock` (Python dependency updates) | Commit and `git push` | Yes (auto) | Only if desktop deps changed |
+| Railway environment variables (API keys, model names, `CANVAS_ICS_URL`, `TZ`) | Edit in Railway **Variables** tab | Yes (auto/apply) | Only if `BACKEND_API_KEY` or domain changed |
+| `desktop/app.py` (UI changes) | Commit, `git push`, and re-run `flet pack` | No | Yes (per OS) |
+
+---
+
+### 2. Updating `context.md` (Courses, Tone & Routing Rules)
+
+Because `backend/context.md` is gitignored to keep personal details out of GitHub, Git pushes will **not** update the live copy on Railway. The backend resolves context in this order:
+
+1. `AGENT_CONTEXT_PATH` (set to `/data/context.md` on Railway)
+2. `backend/context.md` (local development)
+3. `backend/context.example.md` (sanitized fallback for fresh clones)
+
+Because `_load_context()` reads the file fresh on every run, updates pushed to `/data/context.md` take effect immediately without restarting Railway.
+
+#### Push from Windows (PowerShell)
+Run this from the project root folder. It uses `[System.IO.File]::ReadAllText` (avoiding Windows PowerShell 5.1 metadata issues with `Get-Content -Raw`), saves UTF-8 without BOM, aborts if the file is empty, and contains no backticks:
+
+```powershell
+$BASE_URL = "https://YOUR-EXACT-DOMAIN.up.railway.app"
+$API_KEY = "your-long-random-secret"
+
+$text = [System.IO.File]::ReadAllText("$PWD\backend\context.md")
+Write-Host "Local context.md length:" $text.Length
+if ($text.Length -eq 0) { throw "context.md is empty - aborting upload" }
+
+$json = @{ content = $text } | ConvertTo-Json -Compress
+[System.IO.File]::WriteAllText("$PWD\payload.json", $json, [System.Text.UTF8Encoding]::new($false))
+
+curl.exe -i -X PUT "$BASE_URL/context" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" --data-binary "@payload.json"
+Remove-Item "$PWD\payload.json"
+```
+
+#### Push from macOS / Linux (Terminal)
+Run this from the project root folder:
+
+```bash
+export BASE_URL="https://YOUR-EXACT-DOMAIN.up.railway.app"
+export API_KEY="your-long-random-secret"
+
+test -s backend/context.md || { echo "context.md is empty or missing - aborting"; exit 1; }
+python3 -c 'import json, pathlib; print(json.dumps({"content": pathlib.Path("backend/context.md").read_text(encoding="utf-8")}))' > payload.json
+
+curl -i -X PUT "$BASE_URL/context" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" --data-binary "@payload.json"
+rm -f payload.json
+```
+
+#### Verify the Live Update
+Confirm HTTP `200`, verify `"path"` is `"/data/context.md"` with your updated text, then trigger a sync and fresh briefing:
+
+```powershell
+curl.exe "$BASE_URL/context" -H "X-API-Key: $API_KEY"
+curl.exe -X POST "$BASE_URL/sync" -H "X-API-Key: $API_KEY"
+curl.exe "$BASE_URL/briefing?refresh=true" -H "X-API-Key: $API_KEY"
+```
+
+*(On macOS/Linux, replace `curl.exe` with `curl`.)*
+
+#### Keeping `context.md` Clean
+- Keep one clear set of rules—remove old courses and outdated priority sections when switching semesters or categories so the triage model does not get conflicting instructions.
+- If you add or rename sections in `context.md`, update `backend/context.example.md` with generic placeholders so fresh clones stay accurate.
+
+---
+
+### 3. Updating Email Categories & Gmail Labels
+
+The agent applies Gmail labels automatically over IMAP using `+X-GM-LABELS` (including nested labels like `Courses/<COURSE>`), creating missing labels on the fly.
+
+- **Adding a sender, course subfolder, or changing what counts as important:** Edit `backend/context.md` under your folder and briefing priority sections, then push it via `PUT /context`. No code changes required.
+- **Adding, removing, or renaming a top-level category:**
+  1. Update `EmailTriageResult.category` (`Literal[...]`) in `backend/agent.py`.
+  2. Update the `categories=[...]` list inside `generate_morning_briefing()` in `backend/agent.py` so the briefing pulls the intended folders and skips noise (e.g., `Miscellaneous`).
+  3. Update your folder descriptions in `backend/context.md` (and `backend/context.example.md`) to match the exact category names, then push `context.md` and deploy the code change.
+
+---
+
+### 4. Updating Backend Code & Deploying to Railway
+
+1. Edit the relevant files under `backend/` and test locally.
+2. Run a quick import sanity check:
+   ```bash
+   uv run python -c "import pydantic_ai, fastapi, icalendar, telegram, flet; print('Imports OK')"
+   ```
+3. Review staged changes before committing (make sure no private files are tracked):
+   ```bash
+   git status
+   git diff
+   git ls-files backend/context.md
+   ```
+   `git ls-files backend/context.md` should return nothing.
+4. Commit and push to GitHub. Railway rebuilds and redeploys automatically from the pushed branch.
+5. After deploy finishes, run the smoke checks:
+   ```powershell
+   curl.exe "$BASE_URL/health"
+   curl.exe "$BASE_URL/context" -H "X-API-Key: $API_KEY"
+   ```
+   *(If `GET /context` comes back empty after a redeploy, see Troubleshooting below—your `/data` Volume likely needs checking.)*
+
+---
+
+### 5. Updating the Desktop App (Windows & macOS)
+
+You only need to rebuild the desktop executable when `desktop/app.py` or desktop dependencies change.
+
+#### Run Locally for Testing
+```bash
+uv run flet run desktop/app.py
+```
+
+#### Rebuild Standalone Binaries
+Run `flet pack` on each OS you use (it uses PyInstaller via `uv add --dev pyinstaller`):
+
+- **Windows (PowerShell):**
+  ```powershell
+  git pull
+  uv sync
+  uv run flet pack desktop/app.py --name "Agent"
+  ```
+  Output: `dist\Agent.exe`.
+
+- **macOS (Terminal):**
+  ```bash
+  git pull
+  uv sync
+  uv run flet pack desktop/app.py --name "Agent"
+  ```
+  Output: `dist/Agent.app` (drag into `/Applications` to replace the old build).
+
+- **Connection settings:** Desktop preferences (backend URL and API key) are saved locally at `~/.personal_agent_desktop.json`. Update them in the app's **Settings** tab whenever your Railway domain or `BACKEND_API_KEY` changes.
+
+---
+
+### 6. Managing Environment Variables, Secrets & LLM Models
+
+Local runs read `.env`; production reads Railway's **Variables** tab. Keep `.env.example` updated whenever you add or rename a variable.
+
+| Variable | Purpose | When to update |
+| :--- | :--- | :--- |
+| `OPENAI_API_KEY` | OpenAI API authentication | If rotated/revoked; monitor API credits |
+| `OPENAI_TRIAGE_MODEL` | Fast model for email triage (default in `agent.py`: `openai:gpt-5.4-nano`) | When switching or upgrading triage models |
+| `OPENAI_MODEL` | Stronger model for briefings, drafts, and chat (default in `agent.py`: `openai:gpt-5.4-mini`) | When switching or upgrading main models |
+| `CANVAS_ICS_URL` | Canvas calendar `.ics` feed URL | Start of each semester or if reset in Canvas |
+| `EMAIL_IMAP_HOST` / `EMAIL_IMAP_PORT` | Gmail IMAP settings (`imap.gmail.com` / `993`) | Rarely (unless changing mail provider) |
+| `EMAIL_ADDRESS` | Dedicated agent Gmail inbox | Only if changing the agent inbox |
+| `EMAIL_APP_PASSWORD` | 16-character Gmail App Password | If Google password changes or app password is revoked |
+| `TELEGRAM_BOT_TOKEN` | Token from `@BotFather` | Only if regenerated in BotFather |
+| `TELEGRAM_CHAT_ID` | Your personal Telegram Chat ID | Only if changing Telegram accounts |
+| `BACKEND_API_KEY` | Secret checked in the `X-API-Key` header | If rotating keys—update Railway, `.env`, CLI vars, and Desktop Settings together |
+| `AGENT_CONTEXT_PATH` | Path to live rules file on Railway (`/data/context.md`) | Keep aligned with Railway Volume mount path |
+| `AGENT_DB_PATH` | Path to SQLite database on Railway (`/data/agent.db`) | Keep aligned with Railway Volume mount path |
+| `TZ` | Timezone for scheduled jobs (e.g., 7:30 AM briefing) | If relocating timezones |
+
+---
+
+### 7. Updating Python Dependencies (`uv`)
+
+```bash
+# Sync your local environment after pulling repo changes
+uv sync
+
+# Upgrade one specific package
+uv lock --upgrade-package fastapi
+uv sync
+
+# Or upgrade all packages
+uv lock --upgrade
+uv sync
+```
+
+After upgrading, verify core imports and launch the desktop app once before committing `pyproject.toml` and `uv.lock` (Railway builds from the lockfile).
+
+---
+
+### 8. Public Repo Safety Checklist (Before Every Push)
+
+Confirm these entries remain in `.gitignore`:
+
+```text
+.venv/
+__pycache__/
+*.pyc
+.env
+*.db
+*.sqlite3
+.outlook_token_cache.json
+backend/context.md
+dist/
+build/
+payload.json
+```
+
+Quick pre-push checks:
+- Run `git status` and `git diff` to confirm no keys, real emails, course lists, or Canvas URLs appear in tracked files (including `README.md`, `context.example.md`, and `.env.example`).
+- If `backend/context.md` was ever tracked in an earlier commit, `git rm --cached backend/context.md` stops tracking it going forward, though removing it from public history requires publishing a fresh repository or squashed branch.
+
+---
+
+### 9. Routine Maintenance Schedule
+
+#### Weekly (~5 minutes)
+- Check Telegram briefings and Gmail labels for misclassified threads or tone misses; add one-line fixes to `backend/context.md` and push via `PUT /context`.
+- Review, approve, or dismiss stale pending email drafts.
+- Glance at Railway deployment logs if anything looks missed or delayed.
+
+#### Start of Every Semester
+- Update `backend/context.md` with new courses, course codes, professors, and emails, and remove last semester's entries.
+- Push updated `context.md` to Railway and verify via `GET /context`.
+- Confirm `CANVAS_ICS_URL` still returns current events (Canvas -> Calendar -> Calendar Feed), and verify Canvas notification settings (Announcements, Due Date, Grading set to immediate email).
+- Verify your university Outlook auto-forwarding rule is still active and delivering mail to your dedicated Gmail inbox.
+- Run `POST /sync` and `GET /briefing?refresh=true` to confirm clean rollover.
+
+#### Monthly / Occasional
+- Check OpenAI API usage/credits and Railway usage/volume health.
+- Keep a personal backup copy of `backend/context.md` outside the repo (and optionally back up `/data/agent.db` if you want historical logs).
+- Optionally run dependency updates (`uv lock --upgrade`) and rebuild desktop binaries if needed.
+
+---
+
+### 10. Quick Reference: Schedules, Endpoints & Bot Commands
+
+- **Default Scheduler Cadence:** Email sync every 30 minutes, Canvas `.ics` sync every 6 hours, daily morning briefing at 7:30 AM (per Railway `TZ`).
+- **API Endpoints** (all except `/health` require `-H "X-API-Key: $API_KEY"`):
+  - `GET /health` — Service health check
+  - `POST /sync` — Trigger an immediate email + Canvas sync
+  - `GET /briefing` — Fetch cached briefing (append `?refresh=true` to regenerate)
+  - `/deadlines` — View tracked deadlines
+  - `/drafts` — View/manage pending email reply drafts
+  - `/chat` — Interactive Q&A routed to the agent
+  - `GET /context` / `PUT /context` — Read or overwrite `/data/context.md`
+- **Telegram Commands:** `/start`, `/briefing`, `/deadlines`, `/drafts`, free-text messages for chat Q&A, and inline **Approve / Dismiss** buttons on drafts.
+
+---
+
+### 11. Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+| :--- | :--- | :--- |
+| `422 Unprocessable Entity` on `PUT /context` | Windows PowerShell 5.1 `Get-Content -Raw` attached metadata, file was not found/empty, or `$API_KEY` is unset | Run from the repo root, verify `$BASE_URL` and `$API_KEY` are set, and use the `[System.IO.File]::ReadAllText` snippet above |
+| `GET /context` returns `{"path":"/data/context.md","content":""}` | Railway Volume is not mounted at `/data` (so deploys wiped the folder), or an empty file was uploaded | In Railway, verify a Volume is attached with Mount Path `/data` matching `AGENT_CONTEXT_PATH` and `AGENT_DB_PATH`, re-upload `context.md`, then click **Restart**/**Redeploy** and re-check `GET /context` |
+| `401` / `403` Unauthorized | `X-API-Key` header does not match Railway's `BACKEND_API_KEY` | Verify there are no trailing spaces or quotes and confirm Railway applied the latest variable |
+| Emails stopped syncing / IMAP errors | Expired/revoked Gmail App Password or paused Outlook auto-forward rule | Check Railway logs, regenerate the 16-character App Password in Google Account if needed, update `EMAIL_APP_PASSWORD`, and test sending a mail through the Outlook rule |
+| Canvas deadlines missing | Regenerated or invalid `.ics` URL | Copy a fresh URL from Canvas -> Calendar -> Calendar Feed, update `CANVAS_ICS_URL` in Railway, and run `POST /sync` |
+| Morning briefing fires at the wrong hour | Missing or incorrect `TZ` env var | Set `TZ` in Railway **Variables**, redeploy, and verify in logs |
+| Telegram bot silent or conflict errors in logs | Wrong token/Chat ID, or two instances polling the same bot token | Verify `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; stop any local backend instance using the same bot token as Railway |
+| Desktop app cannot reach backend | Outdated URL or API key in local settings | Update `~/.personal_agent_desktop.json` or edit inside the **Settings** tab, and confirm `GET /health` responds |
 
 ## 6. Improvements
 With the bulk of the agent complete, there are a few things I'm looking to implement:
