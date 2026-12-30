@@ -14,14 +14,18 @@ Backend AI testing: http://127.0.0.1:8000/docs
 Make sure Canvas `.ics` is working properly, note that this is entirely dependent on how proactive professors are in putting in grades, assignments, and tests.
 
 Remember to update `context.md` with any new updates, then run: \
-`$BASE_URL = "https://domain-name.up.railway.app"`\
-`$API_KEY = "backend-api-key"`
+```powershell
+$BASE_URL = "[https://YOUR-EXACT-DOMAIN.up.railway.app](https://YOUR-EXACT-DOMAIN.up.railway.app)"
+$API_KEY = "your-long-random-secret"
 
-$body = @{ content = (Get-Content -Raw "backend/context.md") } | ConvertTo-Json`\
-Invoke-RestMethod -Method Put -Uri "$BASE_URL/context" `\
-  -Headers @{ "X-API-Key" = $API_KEY } `\
-  -ContentType "application/json" `\
-  -Body $body
+$text = [System.IO.File]::ReadAllText("$PWD\backend\context.md")
+$json = @{ content = $text } | ConvertTo-Json -Compress
+[System.IO.File]::WriteAllText("$PWD\payload.json", $json, [System.Text.UTF8Encoding]::new($false))
+
+curl.exe -i -X PUT "$BASE_URL/context" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" --data-binary "@payload.json"
+
+Remove-Item "$PWD\payload.json"
+```
 
 # Project Overview
 This is a Personal AI Agent built entirely in Python to automate everyday workflows (particularly for a student). The main functions are: email triage, reply drafting, coursework deadline tracking, and daily briefings.
