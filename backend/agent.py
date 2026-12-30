@@ -20,7 +20,7 @@ from backend.database import (
     save_processed_email,
     upsert_deadline,
 )
-from backend.email_sync import NormalizedEmail, fetch_unread_emails
+from backend.email_sync import NormalizedEmail, fetch_unread_emails, apply_gmail_label
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -31,16 +31,32 @@ TRIAGE_MODEL = os.getenv("OPENAI_TRIAGE_MODEL", "openai:gpt-5.4-nano")
 SMART_MODEL = os.getenv("OPENAI_MODEL", "openai:gpt-5.4-mini")
 
 
+def _get_context_path() -> Path:
+    env_path = os.getenv("AGENT_CONTEXT_PATH", "").strip()
+    if env_path:
+        return Path(env_path)
+    local_path = Path(__file__).parent / "context.md"
+    if local_path.exists():
+        return local_path
+    return Path(__file__).parent / "context.example.md"
+
+
 def _load_context() -> str:
-    if CONTEXT_PATH.exists():
-        return CONTEXT_PATH.read_text(encoding="utf-8").strip()
-    if EXAMPLE_CONTEXT_PATH.exists():
-        return EXAMPLE_CONTEXT_PATH.read_text(encoding="utf-8").strip()
+    path = _get_context_path()
+    if path.exists():
+        return path.read_text(encoding="utf-8").strip()
     return "No custom student context provided."
 
 
 class EmailTriageResult(BaseModel):
-    category: Literal["Urgent", "Coursework", "Newsletter", "Other"]
+    category: Literal["Research", "Math", "Job", "Courses", "Miscellaneous"]
+    subfolder: str | None = Field(
+        default=None,
+        description="Course code/name if category is 'Courses' (e.g., 'MATH 240'); otherwise null.",
+    )
+    is_important: bool = Field(
+        description="True if this email should be summarized in the daily briefing based on the user's priority rules."
+    )
     summary: str = Field(description="1-2 concise sentences summarizing the email.")
     needs_reply: bool = Field(
         description="True only if a human expects a personal reply. False for no-reply, automated alerts, or newsletters."
@@ -57,7 +73,6 @@ class EmailTriageResult(BaseModel):
         default=None,
         description="ISO-8601 UTC datetime for the extracted deadline if a specific date is given; otherwise null.",
     )
-
 
 triage_agent = Agent(
     TRIAGE_MODEL,
@@ -123,6 +138,13 @@ async def process_new_emails(limit: int = 20) -> dict[str, int]:
             continue
 
         triage = await triage_email(item)
+
+        gmail_label = (
+            f"Courses/{triage.subfolder}"
+            if triage.category == "Courses" and triage.subfolder
+            else triage.category
+        )
+        await asyncio.to_thread(apply_gmail_label, item.uid, gmail_label)
         save_processed_email(
             uid=item.uid,
             source=item.source,
@@ -162,7 +184,10 @@ async def process_new_emails(limit: int = 20) -> dict[str, int]:
 
 async def generate_morning_briefing() -> str:
     deadlines = get_upcoming_deadlines(days=7)
-    important_emails = get_recent_emails(hours=24, categories=["Urgent", "Coursework"])
+    important_emails = get_recent_emails(
+        hours=24,
+        categories=["Research", "Math", "Job", "Courses"],
+    )
     drafts = get_pending_drafts()
 
     prompt = (

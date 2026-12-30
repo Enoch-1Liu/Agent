@@ -86,7 +86,7 @@ def fetch_unread_emails(limit: int = 25) -> list[NormalizedEmail]:
         if status != "OK":
             raise RuntimeError("Failed to select INBOX.")
 
-        status, data = client.search(None, "UNSEEN")
+        status, data = client.uid("SEARCH", None, "UNSEEN")
         if status != "OK" or not data or not data[0]:
             return []
 
@@ -94,7 +94,7 @@ def fetch_unread_emails(limit: int = 25) -> list[NormalizedEmail]:
         results: list[NormalizedEmail] = []
 
         for uid in uids:
-            fetch_status, msg_data = client.fetch(uid, "(RFC822)")
+            fetch_status, msg_data = client.uid("FETCH", uid, "(RFC822)")
             if fetch_status != "OK" or not msg_data:
                 continue
 
@@ -124,6 +124,24 @@ def fetch_unread_emails(limit: int = 25) -> list[NormalizedEmail]:
         except Exception:
             pass
 
+
+def apply_gmail_label(uid: str, label: str) -> None:
+    """Apply a Gmail label (supports nested labels like 'Courses/MATH 240')."""
+    client = connect_gmail_imap()
+    try:
+        status, _ = client.select("INBOX", readonly=False)
+        if status != "OK":
+            raise RuntimeError("Failed to select INBOX for labeling.")
+
+        safe_label = label.replace('"', "").strip()
+        status, _ = client.uid("STORE", uid, "+X-GM-LABELS", f'("{safe_label}")')
+        if status != "OK":
+            raise RuntimeError(f"Failed to apply label '{safe_label}' to UID {uid}.")
+    finally:
+        try:
+            client.logout()
+        except Exception:
+            pass
 
 if __name__ == "__main__":
     from dotenv import load_dotenv

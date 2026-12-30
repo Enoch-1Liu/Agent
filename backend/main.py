@@ -16,7 +16,9 @@ from backend.agent import (  # noqa: E402
     chat_with_agent,
     generate_morning_briefing,
     process_new_emails,
+    _get_context_path,
 )
+
 from backend.canvas_sync import sync_canvas_calendar  # noqa: E402
 from backend.database import (  # noqa: E402
     get_latest_briefing,
@@ -146,3 +148,21 @@ async def set_draft_status(draft_id: int, payload: DraftStatusRequest) -> dict[s
 async def chat(payload: ChatRequest) -> dict[str, str]:
     reply = await chat_with_agent(payload.message)
     return {"reply": reply}
+
+class ContextUpdateRequest(BaseModel):
+    content: str
+
+
+@app.get("/context", dependencies=[Depends(verify_api_key)])
+async def read_context() -> dict[str, str]:
+    path = _get_context_path()
+    content = path.read_text(encoding="utf-8") if path.exists() else ""
+    return {"path": str(path), "content": content}
+
+
+@app.put("/context", dependencies=[Depends(verify_api_key)])
+async def update_context(payload: ContextUpdateRequest) -> dict[str, str]:
+    path = _get_context_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(payload.content, encoding="utf-8")
+    return {"status": "saved", "path": str(path)}
