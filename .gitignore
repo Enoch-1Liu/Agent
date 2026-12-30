@@ -224,3 +224,4 @@ __marimo__/
 *.sqlite3
 .outlook_token_cache.json
 backend/context.md
+payload.json
